@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova kártya – előnézet</title>
+<style>html, body { margin: 0; height: 100%; background: #070b14; }</style>
+</head>
+<body>
+<!--
+  Előnézet Home Assistant nélkül: kipróbálós „hass” objektummal tölti be a nova-card.js-t.
+  Indítás:  cd Kolitablet && python3 -m http.server 8000  →  http://localhost:8000/nova/preview.html
+  Paraméterek: ?demo=1 (végigjátszik egy beszélgetést), ?fresh=1 (friss válasz a gömb helyett), ?night=1 (éjszakai mód), ?empty=1 (még nem volt kérdés)
+-->
+<nova-card id="card"></nova-card>
+<script src="homeassistant/www/nova-card.js"></script>
+<script>
+(function () {
+  var qs = new URLSearchParams(location.search);
+  var now = new Date().toISOString();
+  // alapból 10 perce volt az utolsó kérdés → a gömb látszik; ?fresh=1 → friss válasz
+  var old = qs.has("fresh") ? now : new Date(Date.now() - 10 * 60000).toISOString();
+  function day(i) { var d = new Date(); d.setDate(d.getDate() + i); d.setHours(12, 0, 0, 0); return d.toISOString(); }
+  var forecast = [
+    { datetime: day(0), condition: "partlycloudy", temperature: 7, templow: 1, precipitation_probability: 20 },
+    { datetime: day(1), condition: "rainy", temperature: 6, templow: 2, precipitation_probability: 70 },
+    { datetime: day(2), condition: "cloudy", temperature: 5, templow: 0, precipitation_probability: 30 }
+  ];
+  var states = {
+    "assist_satellite.kolitablet": { state: "idle", attributes: {}, last_changed: now },
+    "sensor.kolitablet_stt": { state: qs.has("empty") ? "unknown" : "Milyen idő lesz holnap?", attributes: {}, last_changed: old },
+    "sensor.kolitablet_tts": { state: qs.has("empty") ? "unknown" : "Holnap esős idő lesz Budapesten, 2 és 6 fok között. Vigyél esernyőt!", attributes: {}, last_changed: old },
+    "weather.forecast_home": { state: "partlycloudy", attributes: { temperature: 4.6, apparent_temperature: 1.8, temperature_unit: "°C", wind_speed: 14, wind_speed_unit: "km/h" }, last_changed: now }
+  };
+  var listeners = [];
+  var hass = {
+    states: states,
+    connection: {
+      subscribeMessage: function (cb) { setTimeout(function () { cb({ forecast: forecast }); }, 50); return Promise.resolve(function () {}); }
+    }
+  };
+  var card = document.getElementById("card");
+  var cfg = { weather: "weather.forecast_home", kiosk: true };
+  if (qs.has("night")) cfg.night = { start: "00:00", end: "23:59" };
+  card.setConfig(cfg);
+  function push() { hass = Object.assign({}, hass, { states: Object.assign({}, states) }); card.hass = hass; }
+  function set(id, state) { states[id] = Object.assign({}, states[id], { state: state, last_changed: new Date().toISOString() }); push(); }
+  push();
+
+  if (qs.has("demo")) {
+    var steps = [
+      [1500, function () { set("assist_satellite.kolitablet", "listening"); }],
+      [2500, function () { set("sensor.kolitablet_stt", "Indíts egy tízperces időzítőt"); set("assist_satellite.kolitablet", "processing"); }],
+      [1500, function () { set("sensor.kolitablet_tts", "Rendben, elindítottam a tízperces időzítőt."); set("assist_satellite.kolitablet", "responding"); }],
+      [3000, function () { set("assist_satellite.kolitablet", "idle"); }]
+    ];
+    (function run(i) { if (i < steps.length) setTimeout(function () { steps[i][1](); run(i + 1); }, steps[i][0]); })(0);
+  }
+  window.novaPreview = { set: set, states: states };
+})();
+</script>
+</body>
+</html>
