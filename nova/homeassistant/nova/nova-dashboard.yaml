@@ -13,6 +13,8 @@ views:
         location: Budapest
         # Ha már kész a saját „Nova” ébresztőszó, írd át erre: Nova
         wake_word: Hey Jarvis
+        # Ennyi másodpercig marad kint a válasz, utána visszajön a mozgó gömb:
+        answer_seconds: 120
         # Ha több időjárás-entitásod van, itt választhatsz (különben az elsőt használja):
         # weather: weather.forecast_home
         # Ha a VACA eszköz nem „Kolitablet” néven fut, ezeket írd át:

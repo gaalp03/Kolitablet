@@ -7,7 +7,9 @@ A falon lévő XGODY Q17 tabletre ébresztőszóval hívható hangasszisztens ke
 - **Nova irányítópult:** óra, időjárás, a kérdésed és Nova válasza nagy betűkkel, a Kolitablet sötét kinézetében.
 - **Telegram hangüzenet:** a botjaid és a HA eseményei Piper-hangon jönnek Telegramra.
 
-![Nova irányítópult](elonezet.png)
+| Csendben: mozgó gömb | Kérdés után: a kérdés és a válasz |
+|---|---|
+| ![Nova gömb](elonezet-gomb.png) | ![Nova válasz](elonezet.png) |
 
 | Fájl | Mire való |
 |---|---|
@@ -19,7 +21,7 @@ A falon lévő XGODY Q17 tabletre ébresztőszóval hívható hangasszisztens ke
 | `scripts/nova_uzenet.sh` | A botjaidnak: `nova_uzenet.sh "szöveg"` → hangüzenet Telegramon. |
 | `scripts/ebresztoszo.sh` | A saját „Nova” ébresztőszó bemásolása. |
 | `wakeword/README.md` | Így tanítod be a „Nova” szót (ingyen, Google Colabon). |
-| `preview.html` | A kártya előnézete HA nélkül: `python3 -m http.server 8000` → <http://localhost:8000/nova/preview.html?demo=1> |
+| `preview.html` | A kártya előnézete HA nélkül: `python3 -m http.server 8000` → <http://localhost:8000/nova/preview.html?demo=1> (`?fresh=1`: friss válasz a gömb helyett) |
 
 **Előfeltétel:** a „Nova” pipeline már létezik a HA-ban (Beállítások → Hangsegédek), a Whisper és a Piper fut a nova szerveren.
 
@@ -69,6 +71,8 @@ Semmit nem töröl; amit felülírna, arról előbb `.bak-<dátum>` másolatot k
 
 **Próba:** mondd, hogy „Hey Jarvis”, aztán: „Hány óra van?”. A tableten megjelenik a kérdés és a válasz, és Nova ki is mondja.
 
+> Amikor Nova nem beszél, egy lassan forgó, „lélegző” gömb látszik. Az ébresztőszóra élénkebb lesz és hullámzik, a kérdés és a válasz pedig 2 percig kint marad (`answer_seconds`), utána visszajön a gömb. Ha a gömbre koppintasz, 30 másodpercre előjön az utolsó válasz.
+>
 > A „Nova” irányítópult a HA oldalsávjában is ott van; a tableten az egész képernyőt kitölti. Éjjel 22:00 és 05:55 között fekete, de ha kérdezel, 90 másodpercre előjön; koppintásra 30 másodpercre. A régi Jarvis nézet a dashboard második lapján érhető el (`/dashboard-nova/jarvis`).
 
 ## 4. Telegram hangüzenet

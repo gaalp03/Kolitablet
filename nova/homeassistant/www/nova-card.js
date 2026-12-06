@@ -18,6 +18,7 @@
  *   wake_word: Hey Jarvis                    # ez látszik a „Mondd, hogy …” sorban
  *   night: { start: "22:00", end: "05:55" }  # teljesen fekete kijelző (kérdésre felébred)
  *   kiosk: true                              # a kártya kitölti a teljes képernyőt (HA fejléc/oldalsáv felett)
+ *   answer_seconds: 120                      # ennyi ideig marad kint a válasz, utána a mozgó gömb
  *
  * Ha az entitások nem léteznek a fenti néven, a kártya magától megkeresi
  * az első *_stt / *_tts szenzort és assist_satellite entitást.
@@ -25,7 +26,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "1.0.0";
+  var VERSION = "1.1.0";
   var TZ = "Europe/Budapest";
 
   /* ---------- Ikonok: ugyanazok, mint a Kolitablet index.html-ben ---------- */
@@ -212,8 +213,45 @@
     ".n-a { font-size: 3.8em; line-height: 1.22; font-weight: 600; color: var(--text); overflow-wrap: anywhere; min-height: 0;",
     "  display: -webkit-box; -webkit-line-clamp: var(--lines, 4); -webkit-box-orient: vertical; overflow: hidden; }",
     ".n-a.long { font-size: 3em; --lines: 5; } .n-a.xlong { font-size: 2.3em; --lines: 7; }",
-    ".n-hint { font-size: 2.4em; color: var(--muted); margin: auto 0; }",
     ".n-hint b { color: var(--accent); font-weight: 700; }",
+
+    /* Színpad: csendben nagy gömb, beszélgetés közben a szöveg */
+    ".n-stage { position: relative; flex: 1; min-height: 0; }",
+    ".n-idle, .n-talk { position: absolute; inset: 0; display: flex; flex-direction: column; transition: opacity .6s ease; }",
+    ".n-talk { gap: .7em; }",
+    ".n-idle { align-items: center; justify-content: center; gap: 1.4em; opacity: 0; pointer-events: none; }",
+    ".nova.mode-orb .n-idle { opacity: 1; pointer-events: auto; }",
+    ".nova.mode-orb .n-talk { opacity: 0; pointer-events: none; }",
+    ".nova.mode-orb .n-head .orb { display: none; }",
+    ".n-idle .n-hint { font-size: 2.2em; color: var(--muted); text-align: center; }",
+    ".nova.st-listening .n-idle .n-hint { color: var(--accent); font-weight: 700; }",
+    ".n-last { font-size: 1.05em; color: var(--dim); text-align: center; max-width: 80%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }",
+    ".n-talk .n-hint { font-size: 2.4em; color: var(--muted); margin: auto 0; }",
+
+    /* A nagy gömb: forgó, elmosott színrétegek + lassú „lélegzés” */
+    ".big-orb { position: relative; width: 17em; height: 17em; flex: none; --spin: 18s; --breath: 6s; --glow: .55; }",
+    ".nova.st-listening .big-orb { --spin: 4s; --breath: 1.3s; --glow: 1; }",
+    ".big-orb .glow { position: absolute; inset: -32%; border-radius: 50%; opacity: var(--glow); transition: opacity .6s;",
+    "  background: radial-gradient(circle, rgba(94,234,212,.42) 0%, rgba(129,140,248,.22) 38%, rgba(129,140,248,0) 68%); animation: glowpulse var(--breath) ease-in-out infinite; }",
+    ".big-orb .core { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; isolation: isolate; background: #0a1324;",
+    "  box-shadow: inset 0 0 2.5em rgba(94,234,212,.35), 0 0 3em rgba(94,234,212,.22); animation: breathe-orb var(--breath) ease-in-out infinite; }",
+    ".big-orb .l { position: absolute; border-radius: 50%; will-change: transform; }",
+    ".big-orb .l1 { inset: -25%; background: conic-gradient(from 0deg, #5eead4, #818cf8, #a855f7, #22d3ee, #5eead4); filter: blur(1.8em); opacity: .9; animation: spin var(--spin) linear infinite; }",
+    ".big-orb .l2 { inset: -10%; background: conic-gradient(from 120deg, rgba(34,211,238,0), rgba(34,211,238,.9) 18%, rgba(34,211,238,0) 36%, rgba(168,85,247,.85) 60%, rgba(168,85,247,0) 80%);",
+    "  filter: blur(1.4em); mix-blend-mode: screen; animation: spin calc(var(--spin) * .65) linear infinite reverse; }",
+    ".big-orb .l3 { width: 55%; height: 55%; left: 12%; top: 15%; background: radial-gradient(circle, rgba(238,242,255,.55), rgba(94,234,212,0) 70%);",
+    "  filter: blur(.8em); mix-blend-mode: screen; animation: wander calc(var(--spin) * .6) ease-in-out infinite alternate; }",
+    ".big-orb .shine { position: absolute; inset: 0; border-radius: 50%;",
+    "  background: radial-gradient(circle at 34% 26%, rgba(255,255,255,.5), rgba(255,255,255,0) 26%), radial-gradient(circle at 50% 115%, rgba(7,11,20,.55), rgba(7,11,20,0) 60%); }",
+    ".big-orb .ring { position: absolute; inset: 0; border-radius: 50%; border: .15em solid rgba(94,234,212,.6); opacity: 0; }",
+    ".nova.st-listening .big-orb .ring { animation: ripple 1.6s ease-out infinite; }",
+    ".nova.st-listening .big-orb .ring.r2 { animation-delay: .8s; }",
+    "@keyframes breathe-orb { 0%, 100% { transform: scale(.97); } 50% { transform: scale(1.03); } }",
+    ".nova.st-listening .big-orb .core { animation-name: breathe-loud; }",
+    "@keyframes breathe-loud { 0%, 100% { transform: scale(.96); } 50% { transform: scale(1.07); } }",
+    "@keyframes glowpulse { 0%, 100% { transform: scale(.92); } 50% { transform: scale(1.06); } }",
+    "@keyframes wander { 0% { transform: translate(0, 0); } 33% { transform: translate(45%, 20%); } 66% { transform: translate(15%, 55%); } 100% { transform: translate(-10%, 30%); } }",
+    "@keyframes ripple { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.45); opacity: 0; } }",
     ".n-foot { margin-top: auto; font-size: 1em; color: var(--dim); }",
     ".warn { color: var(--warn); }",
 
@@ -234,6 +272,7 @@
     night: { start: "22:00", end: "05:55" },
     kiosk: true,
     wake_seconds: 90,       // éjjel ennyi ideig látszik a válasz
+    answer_seconds: 120,    // ennyi ideig marad kint a válasz, utána a gömb jön vissza
     shift_minutes: 3        // beégés elleni eltolás
   };
 
@@ -249,6 +288,8 @@
       this._wakeUntil = 0;
       this._lastSat = null;
       this._lastMinute = -1;
+      this._peekUntil = 0;
+      this._nv = {};              // a Nova rész utoljára kirajzolt értékei
     }
 
     setConfig(config) {
@@ -309,11 +350,39 @@
         weather: sr.querySelector(".weather"),
         nova: sr.querySelector(".nova")
       };
+      this._buildNova();
       // Éjjel koppintásra 30 másodpercre előjön a kijelző
       var self = this;
       sr.querySelector(".night-cover").addEventListener("click", function () {
         self._wakeUntil = Date.now() + 30000;
         self._tick();
+      });
+    }
+
+    _buildNova() {
+      var n = this._el.nova;
+      n.innerHTML =
+        '<div class="n-head"><div class="orb"></div><div class="n-title">Nova</div><div class="n-status"></div></div>' +
+        '<div class="n-stage">' +
+        '  <div class="n-idle">' +
+        '    <div class="big-orb"><div class="glow"></div>' +
+        '      <div class="core"><div class="l l1"></div><div class="l l2"></div><div class="l l3"></div><div class="shine"></div></div>' +
+        '      <div class="ring"></div><div class="ring r2"></div></div>' +
+        '    <div class="n-hint"></div><div class="n-last"></div>' +
+        "  </div>" +
+        '  <div class="n-talk"></div>' +
+        "</div>";
+      this._el.status = n.querySelector(".n-status");
+      this._el.hint = n.querySelector(".n-idle .n-hint");
+      this._el.last = n.querySelector(".n-last");
+      this._el.talk = n.querySelector(".n-talk");
+      // Csendben a gömbre koppintva 30 másodpercre előjön az utolsó válasz
+      var self = this;
+      n.addEventListener("click", function () {
+        if (n.classList.contains("mode-orb") && self._shown && (self._shown.q || self._shown.a)) {
+          self._peekUntil = Date.now() + 30000;
+          self._renderNova();
+        }
       });
     }
 
@@ -438,8 +507,8 @@
         this._lastMinute = n.mi;
         this._el.greet.textContent = greeting(n.h) + ", " + (c.name || "Péter");
         this._el.date.innerHTML = esc(n.long) + " · <b>" + esc(cap(n.weekday)) + "</b>";
-        this._renderNova();
       }
+      this._renderNova();
     }
 
     _render() {
@@ -494,34 +563,59 @@
     }
 
     _renderNova() {
-      if (!this._el || !this._hass) return;
+      if (!this._el || !this._el.talk || !this._hass) return;
       var c = this._cfg;
       var sat = this._state("satellite");
       var s = sat ? sat.state : null;
-      var active = !!this._turn;
+      var turn = this._turn;
+      var phase = turn ? turn.phase : "idle";
+      var now = Date.now();
+
       var status;
       if (!sat || s === "unavailable") status = '<span class="warn">A tablet mikrofonja nem elérhető</span>';
-      else if (active) status = svg("mic") + esc(SAT_LABEL[this._turn.phase] || SAT_LABEL[s] || "Hallgatlak…");
+      else if (turn) status = svg("mic") + esc(SAT_LABEL[phase] || SAT_LABEL[s] || "Hallgatlak…");
       else status = '<span>Mondd: „' + esc(c.wake_word) + "”</span>";
 
-      var q, a, at;
-      if (active) { q = this._turn.q; a = this._turn.a; at = null; }
-      else if (this._shown) { q = this._shown.q; a = this._shown.a; at = this._shown.at; }
+      var q = "", a = "", at = null;
+      if (turn) { q = turn.q || ""; a = turn.a || ""; }
+      else if (this._shown) { q = this._shown.q || ""; a = this._shown.a || ""; at = this._shown.at; }
 
-      var body;
-      if (active && !q && !a) {
-        body = '<div class="n-hint">' + (this._turn.phase === "listening" ? "Mondd a kérdést…" : "Egy pillanat…") + "</div>";
-      } else if (!q && !a) {
-        body = '<div class="n-hint">Kérdezz bármit! Kezdd így: <b>„' + esc(c.wake_word) + "”</b></div>";
+      // Gömb: csendben (ha a válasz már régi) és amíg még csak hallgat
+      var fresh = at && !isNaN(at) && now - at.getTime() < (num(c.answer_seconds) || 120) * 1000;
+      var orb;
+      if (turn) orb = phase === "listening" && !q && !a;
+      else orb = !(q || a) || (!fresh && now >= this._peekUntil);
+
+      // Csendben a gömb alatti felirat elég, a fejlécben csak a hibát mutatjuk
+      if (orb && !turn && sat && s !== "unavailable") status = "";
+      var hint = turn ? "Hallgatlak…" : "Mondd: <b>„" + esc(c.wake_word) + "”</b>";
+      var last = !turn && (q || a) && at && !isNaN(at) ? "Utolsó kérdés " + hhmm(at) + " · koppints a válaszért" : "";
+
+      var talk;
+      if (turn && !q && !a) {
+        talk = '<div class="n-hint">' + (phase === "listening" ? "Mondd a kérdést…" : "Egy pillanat…") + "</div>";
       } else {
-        var len = (a || "").length;
+        var len = a.length;
         var cls = len > 220 ? "xlong" : len > 120 ? "long" : "";
-        body = (q ? '<div class="n-q"><span class="who">Te</span>„' + esc(q) + "”</div>" : "") +
+        talk = (q ? '<div class="n-q"><span class="who">Te</span>„' + esc(q) + "”</div>" : "") +
           '<div class="n-a ' + cls + '">' + (a ? esc(a) : "…") + "</div>" +
           (at && !isNaN(at) ? '<div class="n-foot">Utolsó kérdés · ' + esc(hhmm(at)) + "</div>" : "");
       }
-      this._el.nova.classList.toggle("active", active);
-      this._el.nova.innerHTML = '<div class="n-head"><div class="orb"></div><div class="n-title">Nova</div><div class="n-status">' + status + "</div></div>" + body;
+
+      // Csak azt írjuk át, ami változott, így a gömb animációja nem indul újra
+      var nv = this._nv, el = this._el, nova = el.nova;
+      var stCls = "st-" + (turn ? phase : "idle");
+      if (nv.stCls !== stCls) {
+        if (nv.stCls) nova.classList.remove(nv.stCls);
+        nova.classList.add(stCls);
+        nv.stCls = stCls;
+      }
+      nova.classList.toggle("active", !!turn);
+      nova.classList.toggle("mode-orb", orb);
+      if (nv.status !== status) { el.status.innerHTML = status; nv.status = status; }
+      if (nv.hint !== hint) { el.hint.innerHTML = hint; nv.hint = hint; }
+      if (nv.last !== last) { el.last.textContent = last; nv.last = last; }
+      if (nv.talk !== talk) { el.talk.innerHTML = talk; nv.talk = talk; }
     }
 
     _shift() {

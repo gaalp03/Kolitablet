@@ -10,7 +10,7 @@
 <!--
   Előnézet Home Assistant nélkül: kipróbálós „hass” objektummal tölti be a nova-card.js-t.
   Indítás:  cd Kolitablet && python3 -m http.server 8000  →  http://localhost:8000/nova/preview.html
-  Paraméterek: ?demo=1 (végigjátszik egy beszélgetést), ?night=1 (éjszakai mód), ?empty=1 (még nem volt kérdés)
+  Paraméterek: ?demo=1 (végigjátszik egy beszélgetést), ?fresh=1 (friss válasz a gömb helyett), ?night=1 (éjszakai mód), ?empty=1 (még nem volt kérdés)
 -->
 <nova-card id="card"></nova-card>
 <script src="homeassistant/www/nova-card.js"></script>
@@ -18,6 +18,8 @@
 (function () {
   var qs = new URLSearchParams(location.search);
   var now = new Date().toISOString();
+  // alapból 10 perce volt az utolsó kérdés → a gömb látszik; ?fresh=1 → friss válasz
+  var old = qs.has("fresh") ? now : new Date(Date.now() - 10 * 60000).toISOString();
   function day(i) { var d = new Date(); d.setDate(d.getDate() + i); d.setHours(12, 0, 0, 0); return d.toISOString(); }
   var forecast = [
     { datetime: day(0), condition: "partlycloudy", temperature: 7, templow: 1, precipitation_probability: 20 },
@@ -26,8 +28,8 @@
   ];
   var states = {
     "assist_satellite.kolitablet": { state: "idle", attributes: {}, last_changed: now },
-    "sensor.kolitablet_stt": { state: qs.has("empty") ? "unknown" : "Milyen idő lesz holnap?", attributes: {}, last_changed: now },
-    "sensor.kolitablet_tts": { state: qs.has("empty") ? "unknown" : "Holnap esős idő lesz Budapesten, 2 és 6 fok között. Vigyél esernyőt!", attributes: {}, last_changed: now },
+    "sensor.kolitablet_stt": { state: qs.has("empty") ? "unknown" : "Milyen idő lesz holnap?", attributes: {}, last_changed: old },
+    "sensor.kolitablet_tts": { state: qs.has("empty") ? "unknown" : "Holnap esős idő lesz Budapesten, 2 és 6 fok között. Vigyél esernyőt!", attributes: {}, last_changed: old },
     "weather.forecast_home": { state: "partlycloudy", attributes: { temperature: 4.6, apparent_temperature: 1.8, temperature_unit: "°C", wind_speed: 14, wind_speed_unit: "km/h" }, last_changed: now }
   };
   var listeners = [];
