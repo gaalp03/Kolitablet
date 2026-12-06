@@ -1,0 +1,151 @@
+# =====================================================================
+#  Nova – Home Assistant csomag (Kolitablet repo: nova/homeassistant/packages/nova.yaml)
+#
+#  Mit ad hozzá:
+#   - a Nova kártyát (nova-card.js) és a „Nova” irányítópultot a tablethez
+#   - script.nova_hangos_uzenet: Piperrel kimondja a szöveget, és Telegramon
+#     hangüzenetként elküldi
+#   - automatizálások: hangüzenet a botoktól (webhook), HA újraindult,
+#     a tablet nem elérhető, a 3D nyomtatás befejeződött
+#
+#  A telepito.sh másolja a helyére (config/packages/nova.yaml), és kitölti
+#  a __NOVA_...__ helyőrzőket. Kézzel ne így másold be.
+#
+#  Szándékosan NEM nyúl ezekhez: switch.nyomtato_1_aljzat, switch.futes_1_aljzat, lámpa.
+# =====================================================================
+
+frontend:
+  extra_module_url:
+    - /local/nova/nova-card.js?v=__NOVA_VERSION__
+
+lovelace:
+  dashboards:
+    dashboard-nova:
+      mode: yaml
+      title: Nova
+      icon: mdi:account-voice
+      show_in_sidebar: true
+      require_admin: false
+      filename: nova/nova-dashboard.yaml
+
+# A HA saját TTS API-ját hívja, hogy a Piper hangfájl linkjét megkapja.
+# A token a secrets.yaml-ban van (nova_ha_bearer), sehol máshol.
+rest_command:
+  nova_tts_url:
+    url: "http://127.0.0.1:8123/api/tts_get_url"
+    method: POST
+    headers:
+      authorization: !secret nova_ha_bearer
+    content_type: "application/json; charset=utf-8"
+    payload: >-
+      {{ {"engine_id": engine | default("tts.piper", true), "message": message, "cache": true} | to_json }}
+    timeout: 60
+
+script:
+  nova_hangos_uzenet:
+    alias: "Nova – hangüzenet Telegramra"
+    description: "Piperrel (hu_HU-anna) felolvassa az üzenetet, és Telegramon hangüzenetként elküldi."
+    icon: mdi:account-voice
+    mode: queued
+    max: 20
+    fields:
+      uzenet:
+        name: Üzenet
+        description: Ezt mondja ki Nova.
+        required: true
+        example: Kész a 3D nyomtatás.
+        selector:
+          text:
+            multiline: true
+      felirat:
+        name: Felirat
+        description: Szöveg a hangüzenet alatt. Ha üres, maga az üzenet.
+        selector:
+          text:
+      tts_motor:
+        name: TTS motor
+        description: A Piper TTS entitás (alapból tts.piper).
+        selector:
+          entity:
+            domain: tts
+    sequence:
+      - action: rest_command.nova_tts_url
+        data:
+          message: "{{ uzenet }}"
+          engine: "{{ tts_motor | default('tts.piper', true) }}"
+        response_variable: nova_tts
+        continue_on_error: true
+      - if:
+          - condition: template
+            value_template: >-
+              {{ nova_tts is defined and nova_tts.status == 200
+                 and nova_tts.content is mapping and nova_tts.content.path is defined }}
+        then:
+          - action: telegram_bot.send_voice
+            data:
+              url: "http://127.0.0.1:8123{{ nova_tts.content.path }}"
+              caption: "🔊 {{ (felirat if (felirat is defined and felirat) else uzenet) | truncate(900) }}"
+        else:
+          # Ha a Piper nem válaszol, legalább szövegként menjen ki
+          - action: telegram_bot.send_message
+            data:
+              message: "🔊 (hang nélkül, a Piper nem válaszolt) {{ uzenet }}"
+
+automation:
+  # Péter botjai ide küldik az üzenetet: POST /api/webhook/<id>  {"uzenet": "...", "felirat": "..."}
+  # Lásd: nova/scripts/nova_uzenet.sh
+  - id: nova_webhook_hangos_uzenet
+    alias: "Nova – hangüzenet a botoktól"
+    description: "A botok webhookon küldenek szöveget, Nova Telegramon hangüzenetként továbbítja."
+    mode: queued
+    max: 20
+    triggers:
+      - trigger: webhook
+        webhook_id: "__NOVA_WEBHOOK_ID__"
+        allowed_methods:
+          - POST
+        local_only: true
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.json is defined and trigger.json is mapping and (trigger.json.uzenet | default('') | string | length) > 0 }}"
+    actions:
+      - action: script.nova_hangos_uzenet
+        data:
+          uzenet: "{{ trigger.json.uzenet }}"
+          felirat: "{{ trigger.json.felirat | default('') }}"
+
+  - id: nova_ha_ujraindult
+    alias: "Nova – a Home Assistant újraindult"
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - delay: "00:00:45"
+      - action: script.nova_hangos_uzenet
+        data:
+          uzenet: "A Home Assistant újraindult, minden rendben."
+
+  - id: nova_tablet_nem_elerheto
+    alias: "Nova – a kolis tablet nem elérhető"
+    triggers:
+      - trigger: state
+        entity_id: assist_satellite.kolitablet
+        to: unavailable
+        for: "00:10:00"
+    actions:
+      - action: script.nova_hangos_uzenet
+        data:
+          uzenet: "Figyelem! A kolis tablet tíz perce nem elérhető."
+
+  # Csak olvassa az OctoPrint állapotát, a nyomtató aljzatához nem nyúl.
+  - id: nova_nyomtatas_vege
+    alias: "Nova – a 3D nyomtatás befejeződött"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.octoprint_printing
+        from: "on"
+        to: "off"
+    actions:
+      - action: script.nova_hangos_uzenet
+        data:
+          uzenet: "A 3D nyomtató befejezte a munkát."

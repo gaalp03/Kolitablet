@@ -1,0 +1,33 @@
+# Nova irányítópult a kolis tabletre (YAML módú dashboard).
+# Helye a HA config mappában: nova/nova-dashboard.yaml
+# Címe: http://<ha>:8123/dashboard-nova/nova
+# Módosítás után elég a böngészőt frissíteni, HA újraindítás nem kell.
+title: Nova
+views:
+  - title: Nova
+    path: nova
+    type: panel
+    cards:
+      - type: custom:nova-card
+        name: Péter
+        location: Budapest
+        # Ha már kész a saját „Nova” ébresztőszó, írd át erre: Nova
+        wake_word: Hey Jarvis
+        # Ha több időjárás-entitásod van, itt választhatsz (különben az elsőt használja):
+        # weather: weather.forecast_home
+        # Ha a VACA eszköz nem „Kolitablet” néven fut, ezeket írd át:
+        # satellite: assist_satellite.kolitablet
+        # stt: sensor.kolitablet_stt
+        # tts: sensor.kolitablet_tts
+        night:
+          start: "22:00"
+          end: "05:55"
+
+  # A régi Jarvis faliképernyő (GitHub Pages), ha néha ezt is meg akarod nézni.
+  - title: Jarvis
+    path: jarvis
+    type: panel
+    cards:
+      - type: iframe
+        url: https://gaalp03.github.io/Kolitablet/
+        aspect_ratio: 62.5%

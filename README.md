@@ -8,6 +8,7 @@ Fekvő módú, falra szerelt Android tabletre (XGODY Q17, 11", 1280×800, Androi
 | `data.json` | Jarvis nézet tartalma (időjárás, botok, teendők, beállítások). Az oldal 5 percenként újratölti. |
 | `crazygames.json` | Reggeli CrazyGames játékstatisztika. Ugyanúgy 5 percenként töltődik, CrazyGames login/API nélkül. |
 | `README.md` | Ez a leírás. |
+| `nova/` | **Nova hangasszisztens** (ébresztőszó, HA irányítópult, Telegram hangüzenet). Leírás: [nova/README.md](nova/README.md). |
 
 ## Kipróbálás
 
